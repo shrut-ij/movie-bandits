@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.env
+*.pkl       # Don't commit large model files — use Render disk or Git LFS
+notebooks/.ipynb_checkpoints/
+data/       # Don't commit dataset
+venv/
+.conda/

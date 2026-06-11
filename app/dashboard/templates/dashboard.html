@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bandit Dashboard — Movie Recommender</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:      #0a0a14;
+      --card:    #12121f;
+      --border:  #1e1e3a;
+      --purple:  #7c6af7;
+      --green:   #2ecc71;
+      --red:     #e74c3c;
+      --text:    #e0e0f0;
+      --muted:   #6b6b8a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+    }
+    header {
+      padding: 1.5rem 2rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    header h1 { font-size: 1.4rem; font-weight: 700; color: var(--purple); }
+    header p  { font-size: 0.85rem; color: var(--muted); }
+    .badge {
+      background: var(--purple);
+      color: white;
+      padding: 2px 10px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    main { padding: 2rem; max-width: 1200px; margin: 0 auto; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .stat-card .label  { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-card .value  { font-size: 2rem; font-weight: 700; color: var(--purple); margin-top: 0.25rem; }
+    .stat-card .sub    { font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+    @media (max-width: 768px) { .charts-grid { grid-template-columns: 1fr; } }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+    .chart-card h3 { font-size: 0.9rem; color: var(--muted); margin-bottom: 1rem; }
+
+    /* Demo panel */
+    .demo-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+    .demo-panel h2 { margin-bottom: 1rem; font-size: 1rem; }
+    .demo-row { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .demo-row input, .demo-row select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.5rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      flex: 1;
+      min-width: 120px;
+    }
+    .btn {
+      background: var(--purple);
+      color: white;
+      border: none;
+      padding: 0.5rem 1.25rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn.secondary { background: var(--border); }
+
+    #rec-output {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+    .rec-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+    }
+    .rec-card .movie-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.3rem; }
+    .rec-card .movie-genres { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.5rem; }
+    .confidence-bar {
+      background: var(--border);
+      border-radius: 4px;
+      height: 6px;
+      overflow: hidden;
+    }
+    .confidence-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--purple), var(--green));
+      border-radius: 4px;
+    }
+    .feedback-btn { margin-top: 0.6rem; width: 100%; font-size: 0.75rem; }
+    .live-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse 2s infinite;
+      display: inline-block;
+      margin-right: 6px;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🎬 Contextual Bandit Dashboard</h1>
+    <p>LinUCB Movie Recommender — Live Metrics</p>
+  </div>
+  <span class="badge">LinUCB</span>
+  <span style="margin-left:auto;font-size:0.8rem;color:var(--muted)">
+    <span class="live-dot"></span>Live updates every 5s
+  </span>
+</header>
+
+<main>
+  <!-- Stats row -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="label">Total Rounds</div>
+      <div class="value" id="stat-rounds">—</div>
+      <div class="sub">feedback events</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Click-Through Rate</div>
+      <div class="value" id="stat-ctr">—</div>
+      <div class="sub">positive rewards / rounds</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Total Reward</div>
+      <div class="value" id="stat-reward">—</div>
+      <div class="sub">cumulative</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Arms Trained</div>
+      <div class="value" id="stat-arms">—</div>
+      <div class="sub">unique movies seen</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-grid">
+    <div class="chart-card">
+      <h3>Rolling CTR (last 50 updates)</h3>
+      <canvas id="ctr-chart" height="180"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Cumulative Reward</h3>
+      <canvas id="reward-chart" height="180"></canvas>
+    </div>
+  </div>
+
+  <!-- Live demo -->
+  <div class="demo-panel">
+    <h2>🎯 Live Recommendation Demo</h2>
+    <div class="demo-row">
+      <input  type="number" id="inp-age"  placeholder="Age (e.g. 28)" value="28" min="10" max="80">
+      <select id="inp-gender">
+        <option value="M">Male</option>
+        <option value="F">Female</option>
+      </select>
+      <select id="inp-occ">
+        <option value="engineer">Engineer</option>
+        <option value="student">Student</option>
+        <option value="educator">Educator</option>
+        <option value="artist">Artist</option>
+        <option value="programmer">Programmer</option>
+        <option value="scientist">Scientist</option>
+        <option value="other">Other</option>
+      </select>
+      <select id="inp-genre" multiple style="min-height:60px">
+        <option value="Action" selected>Action</option>
+        <option value="Comedy">Comedy</option>
+        <option value="Drama">Drama</option>
+        <option value="Sci-Fi">Sci-Fi</option>
+        <option value="Romance">Romance</option>
+        <option value="Thriller">Thriller</option>
+        <option value="Horror">Horror</option>
+      </select>
+      <button class="btn" onclick="getRecommendations()">Get Recs</button>
+    </div>
+    <div id="rec-output"></div>
+  </div>
+</main>
+
+<script>
+const API = '';  // Same origin — empty string = relative URLs
+
+// ── Chart setup ──────────────────────────────────────────────────
+const chartDefaults = {
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { ticks: { color: '#6b6b8a' }, grid: { color: '#1e1e3a' } },
+    y: { ticks: { color: '#6b6b8a' }, grid: { color: '#1e1e3a' } }
+  }
+};
+
+const ctrChart = new Chart(document.getElementById('ctr-chart'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{ data: [], borderColor: '#7c6af7', backgroundColor: 'rgba(124,106,247,0.1)',
+                  fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 }]
+  },
+  options: { ...chartDefaults, animation: { duration: 300 } }
+});
+
+const rewardChart = new Chart(document.getElementById('reward-chart'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{ data: [], borderColor: '#2ecc71', backgroundColor: 'rgba(46,204,113,0.1)',
+                  fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 }]
+  },
+  options: { ...chartDefaults, animation: { duration: 300 } }
+});
+
+let cumReward = 0, roundCount = 0;
+
+async function fetchMetrics() {
+  try {
+    const res  = await fetch('/metrics');
+    const data = await res.json();
+
+    document.getElementById('stat-rounds').textContent  = data.rounds.toLocaleString();
+    document.getElementById('stat-ctr').textContent     = (data.ctr * 100).toFixed(1) + '%';
+    document.getElementById('stat-reward').textContent  = data.total_reward.toLocaleString();
+    document.getElementById('stat-arms').textContent    = data.arms_trained.toLocaleString();
+
+    // Update rolling CTR chart
+    const ctrData = data.rolling_ctr;
+    ctrChart.data.labels   = ctrData.map((_, i) => i + 1);
+    ctrChart.data.datasets[0].data = ctrData;
+    ctrChart.update();
+
+    // Update cumulative reward chart
+    rewardChart.data.labels.push(data.rounds);
+    rewardChart.data.datasets[0].data.push(data.total_reward);
+    if (rewardChart.data.labels.length > 60) {
+      rewardChart.data.labels.shift();
+      rewardChart.data.datasets[0].data.shift();
+    }
+    rewardChart.update();
+
+  } catch(e) { console.warn('Metrics fetch failed', e); }
+}
+
+fetchMetrics();
+setInterval(fetchMetrics, 5000);
+
+// ── Recommendations ───────────────────────────────────────────────
+async function getRecommendations() {
+  const age    = parseInt(document.getElementById('inp-age').value);
+  const gender = document.getElementById('inp-gender').value;
+  const occ    = document.getElementById('inp-occ').value;
+  const genreEl = document.getElementById('inp-genre');
+  const genres = Array.from(genreEl.selectedOptions).map(o => o.value);
+
+  const res  = await fetch('/recommend', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ age, gender, occupation: occ, genre_prefs: genres, n: 3 })
+  });
+  const data = await res.json();
+
+  const out = document.getElementById('rec-output');
+  out.innerHTML = '';
+
+  data.recommendations.forEach(rec => {
+    const maxConf = 2.0;  // normalise confidence for display
+    const pct     = Math.min(100, Math.max(5, (rec.confidence / maxConf) * 100));
+    out.innerHTML += `
+      <div class="rec-card">
+        <div class="movie-title">${rec.title}</div>
+        <div class="movie-genres">${rec.genres.join(' · ')}</div>
+        <div class="confidence-bar">
+          <div class="confidence-fill" style="width:${pct}%"></div>
+        </div>
+        <div style="font-size:0.72rem;color:var(--muted);margin-top:4px">
+          Confidence: ${rec.confidence.toFixed(3)}
+        </div>
+        <button class="btn feedback-btn" onclick="sendFeedback(${rec.movie_id},1,this)">
+          👍 Good rec
+        </button>
+        <button class="btn secondary feedback-btn" onclick="sendFeedback(${rec.movie_id},0,this)">
+          👎 Not relevant
+        </button>
+      </div>
+    `;
+  });
+}
+
+async function sendFeedback(movieId, reward, btn) {
+  const age    = parseInt(document.getElementById('inp-age').value);
+  const gender = document.getElementById('inp-gender').value;
+  const occ    = document.getElementById('inp-occ').value;
+
+  btn.textContent = reward ? '✅ Logged!' : '❌ Logged!';
+  btn.disabled = true;
+
+  await fetch('/feedback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ movie_id: movieId, reward, age, gender, occupation: occ })
+  });
+  fetchMetrics();
+}
+</script>
+</body>
+</html>
